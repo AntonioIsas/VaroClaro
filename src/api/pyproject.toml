@@ -1,0 +1,35 @@
+[project]
+name = "varoclaro-api"
+version = "0.1.0"
+description = "VaroClaro backend — personal finance engine for Mexico"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "AGPL-3.0-only" }
+dependencies = [
+    "fastapi>=0.141.0",
+    "uvicorn[standard]>=0.52.0",
+    "pydantic>=2.13.0",
+    "pydantic-settings>=2.15.0",
+    "sqlalchemy>=2.0.51",
+    "psycopg[binary]>=3.3.0",
+    "alembic>=1.19.0",
+    "pypdf>=6.15.0",
+    "python-multipart>=0.0.32",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.0",
+    "httpx>=0.28.0",
+    "ruff>=0.15.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

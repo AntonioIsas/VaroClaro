@@ -1,0 +1,26 @@
+{
+  "name": "varoclaro",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source personal finance dashboard for Mexico",
+  "license": "AGPL-3.0-only",
+  "workspaces": [
+    "src/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n \"web,api\" -c \"blue,green\" \"npm run web:dev\" \"npm run api:dev\"",
+    "web:dev": "npm run dev --workspace src/web",
+    "build": "npm run build --workspace src/web",
+    "lint": "npm run lint --workspace src/web",
+    "typecheck": "npm run typecheck --workspace src/web",
+    "api:dev": "cd src/api && uvicorn varoclaro.main:app --reload --port 8000",
+    "api:test": "cd src/api && python -m pytest"
+  },
+  "engines": {
+    "node": ">=20.9.0",
+    "npm": ">=10"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.4"
+  }
+}

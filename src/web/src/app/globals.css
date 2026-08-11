@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "../../../../assets/design-tokens.css";
+
+@theme inline {
+  --color-background: var(--color-background);
+  --color-foreground: var(--color-foreground);
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-foreground: var(--color-primary-foreground);
+  --color-secondary: var(--color-secondary);
+  --color-secondary-foreground: var(--color-secondary-foreground);
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-foreground: var(--color-accent-foreground);
+  --color-highlight: var(--color-highlight);
+  --color-positive: var(--color-positive);
+  --color-negative: var(--color-negative);
+  --color-muted: var(--color-muted);
+  --color-muted-foreground: var(--color-muted-foreground);
+  --color-destructive: var(--color-destructive);
+  --color-destructive-foreground: var(--color-destructive-foreground);
+  --color-border: var(--color-border);
+  --color-ring: var(--color-ring);
+  --color-card: var(--card-bg);
+  --font-sans: var(--font-plex-sans, var(--fontFamily-body));
+  --font-data: var(--font-plex-mono, var(--fontFamily-data));
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  .font-data {
+    font-family: var(--fontFamily-data);
+    font-variant-numeric: tabular-nums;
+  }
+}
