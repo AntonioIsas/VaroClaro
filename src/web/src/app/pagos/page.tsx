@@ -3,69 +3,76 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  CaretLeft,
-  CaretRight,
-  CalendarBlank,
   Plus,
+  FileArrowUp,
   Wallet,
 } from "@phosphor-icons/react/dist/ssr";
 import { useEffect, useState } from "react";
-import { ObligationFormDialog } from "@/components/obligation-form-dialog";
-import { ObligationList } from "@/components/obligation-list";
-import { MonthSummary } from "@/components/month-summary";
+
+import { AccountCard } from "@/components/account-card";
+import { AccountFormDialog } from "@/components/account-form-dialog";
+import { TransactionFormDialog } from "@/components/transaction-form-dialog";
+import { TransactionList } from "@/components/transaction-list";
 import {
-  createObligation,
-  currentMonth,
-  deleteObligation,
-  fetchMonthlyBoard,
-  monthLabel,
-  shiftMonth,
-  togglePayment,
-  updateObligation,
-  type MonthlyBoard,
-  type MonthlyItem,
-  type Obligation,
-  type ObligationInput,
-} from "@/lib/payments";
+  ACCOUNT_TYPE_ORDER,
+  ACCOUNT_TYPE_LABELS,
+  fetchAccounts,
+  fetchAccountTransactions,
+  createAccount,
+  updateAccount,
+  deleteAccount,
+  createTransaction,
+  updateTransaction,
+  deleteTransaction,
+  type Account,
+  type AccountInput,
+  type AccountWithBalance,
+  type Transaction,
+  type TransactionInput,
+} from "@/lib/accounts";
 
 export default function PagosPage() {
-  const [month, setMonth] = useState<string>(() => currentMonth());
-  const [board, setBoard] = useState<MonthlyBoard | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsWithBalances, setAccountsWithBalances] = useState<
+    AccountWithBalance[]
+  >([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(
+    null,
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Obligation | null>(null);
-  const [formNonce, setFormNonce] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountFormError, setAccountFormError] = useState<string | null>(null);
+
+  const [txDialogOpen, setTxDialogOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [txAccountId, setTxAccountId] = useState<number | null>(null);
+  const [txSaving, setTxSaving] = useState(false);
+  const [txFormError, setTxFormError] = useState<string | null>(null);
+
   const [pendingId, setPendingId] = useState<number | null>(null);
 
-  const stale = !board || board.summary.month !== month;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchMonthlyBoard(month)
-      .then((data) => {
-        if (cancelled) return;
-        setBoard(data);
-        setError(null);
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "No se pudo cargar la información",
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [month]);
-
-  async function refresh(period: string) {
+  async function loadAccounts() {
     try {
-      const data = await fetchMonthlyBoard(period);
-      setBoard(data);
+      const data = await fetchAccounts();
+      setAccounts(data);
+
+      const enriched: AccountWithBalance[] = await Promise.all(
+        data.map(async (account) => {
+          const txs = await fetchAccountTransactions(account.id);
+          const balance = txs.reduce((sum, tx) => sum + tx.amount, 0);
+          return {
+            ...account,
+            balance: Math.round(balance * 100) / 100,
+            transaction_count: txs.length,
+          };
+        }),
+      );
+      setAccountsWithBalances(enriched);
       setError(null);
     } catch (cause) {
       setError(
@@ -73,82 +80,136 @@ export default function PagosPage() {
           ? cause.message
           : "No se pudo cargar la información",
       );
+    } finally {
+      setLoading(false);
     }
   }
 
-  function openCreate() {
-    setEditing(null);
-    setFormError(null);
-    setFormNonce((nonce) => nonce + 1);
-    setDialogOpen(true);
-  }
-
-  function openEdit(item: MonthlyItem) {
-    setEditing(item);
-    setFormError(null);
-    setFormNonce((nonce) => nonce + 1);
-    setDialogOpen(true);
-  }
-
-  async function handleSubmit(input: ObligationInput) {
-    setSaving(true);
-    setFormError(null);
+  async function loadTransactions(accountId: number) {
     try {
-      if (editing) {
-        await updateObligation(editing.id, input);
-      } else {
-        await createObligation(input);
-      }
-      setDialogOpen(false);
-      await refresh(month);
+      const data = await fetchAccountTransactions(accountId);
+      setTransactions(data);
     } catch (cause) {
-      setFormError(
-        cause instanceof Error ? cause.message : "No se pudo guardar el pago",
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "No se pudieron cargar las transacciones",
+      );
+    }
+  }
+
+  useEffect(() => {
+    void loadAccounts();
+  }, []);
+
+  useEffect(() => {
+    if (selectedAccountId) {
+      void loadTransactions(selectedAccountId);
+    } else {
+      setTransactions([]);
+    }
+  }, [selectedAccountId]);
+
+  function openCreateAccount() {
+    setEditingAccount(null);
+    setAccountFormError(null);
+    setAccountDialogOpen(true);
+  }
+
+  function openEditAccount(account: Account) {
+    setEditingAccount(account);
+    setAccountFormError(null);
+    setAccountDialogOpen(true);
+  }
+
+  async function handleAccountSubmit(input: AccountInput) {
+    setAccountSaving(true);
+    setAccountFormError(null);
+    try {
+      if (editingAccount) {
+        await updateAccount(editingAccount.id, input);
+      } else {
+        await createAccount(input);
+      }
+      setAccountDialogOpen(false);
+      await loadAccounts();
+    } catch (cause) {
+      setAccountFormError(
+        cause instanceof Error ? cause.message : "No se pudo guardar la cuenta",
       );
     } finally {
-      setSaving(false);
+      setAccountSaving(false);
     }
   }
 
-  async function handleToggle(item: MonthlyItem) {
-    setPendingId(item.id);
+  function openCreateTransaction(accountId: number) {
+    setEditingTx(null);
+    setTxAccountId(accountId);
+    setTxFormError(null);
+    setTxDialogOpen(true);
+  }
+
+  function openEditTransaction(tx: Transaction) {
+    setEditingTx(tx);
+    setTxAccountId(tx.account_id);
+    setTxFormError(null);
+    setTxDialogOpen(true);
+  }
+
+  async function handleTxSubmit(input: TransactionInput) {
+    setTxSaving(true);
+    setTxFormError(null);
     try {
-      await togglePayment(item.id, month);
-      if (board) {
-        setBoard({
-          ...board,
-          items: board.items.map((row) =>
-            row.id === item.id ? { ...row, paid: !item.paid } : row,
-          ),
-        });
+      if (editingTx) {
+        await updateTransaction(editingTx.id, input);
+      } else {
+        await createTransaction(input);
       }
-      await refresh(month);
+      setTxDialogOpen(false);
+      await loadAccounts();
+      if (selectedAccountId) {
+        await loadTransactions(selectedAccountId);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo actualizar");
+      setTxFormError(
+        cause instanceof Error
+          ? cause.message
+          : "No se pudo guardar la transacción",
+      );
+    } finally {
+      setTxSaving(false);
+    }
+  }
+
+  async function handleDeleteTransaction(tx: Transaction) {
+    setPendingId(tx.id);
+    try {
+      await deleteTransaction(tx.id);
+      await loadAccounts();
+      if (selectedAccountId) {
+        await loadTransactions(selectedAccountId);
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "No se pudo eliminar",
+      );
     } finally {
       setPendingId(null);
     }
   }
 
-  async function handleDelete(item: MonthlyItem) {
-    setPendingId(item.id);
-    try {
-      await deleteObligation(item.id);
-      await refresh(month);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo eliminar");
-    } finally {
-      setPendingId(null);
-    }
-  }
+  const groupedAccounts = ACCOUNT_TYPE_ORDER.map((type) => ({
+    type,
+    accounts: accountsWithBalances.filter((a) => a.type === type),
+  })).filter((group) => group.accounts.length > 0);
 
   return (
     <main className="min-h-screen p-6 sm:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Pagos del mes</h1>
-          <p className="text-sm capitalize text-muted-foreground">
-            Tu dinero, en claro — {monthLabel(month)}
+          <h1 className="text-2xl font-semibold">Cuentas</h1>
+          <p className="text-sm text-muted-foreground">
+            Tu dinero, en claro
           </p>
         </div>
 
@@ -162,53 +223,34 @@ export default function PagosPage() {
           </Link>
           <button
             type="button"
-            onClick={openCreate}
+            onClick={() => {
+              /* TODO: import logic */
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium transition-colors duration-200 hover:bg-muted"
+          >
+            <FileArrowUp size={16} aria-hidden />
+            Importar
+          </button>
+          <button
+            type="button"
+            onClick={openCreateAccount}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors duration-200 hover:bg-primary-hover"
           >
             <Plus size={16} weight="bold" aria-hidden />
-            Nuevo pago
+            Nueva cuenta
           </button>
         </div>
       </header>
-
-      <nav aria-label="Cambiar mes" className="mt-6 flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => setMonth(shiftMonth(month, -1))}
-          aria-label="Mes anterior"
-          className="rounded-lg border border-border p-2 transition-colors duration-200 hover:bg-muted"
-        >
-          <CaretLeft size={16} aria-hidden />
-        </button>
-        <span className="font-data inline-flex min-w-36 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm capitalize">
-          <CalendarBlank size={16} aria-hidden />
-          {monthLabel(month)}
-        </span>
-        <button
-          type="button"
-          onClick={() => setMonth(shiftMonth(month, 1))}
-          aria-label="Mes siguiente"
-          className="rounded-lg border border-border p-2 transition-colors duration-200 hover:bg-muted"
-        >
-          <CaretRight size={16} aria-hidden />
-        </button>
-        {month !== currentMonth() && (
-          <button
-            type="button"
-            onClick={() => setMonth(currentMonth())}
-            className="ml-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground"
-          >
-            Hoy
-          </button>
-        )}
-      </nav>
 
       {error && (
         <div className="mt-6 rounded-xl border border-destructive bg-card p-4">
           <p className="text-sm text-destructive">{error}</p>
           <button
             type="button"
-            onClick={() => void refresh(month)}
+            onClick={() => {
+              setError(null);
+              void loadAccounts();
+            }}
             className="mt-2 text-sm font-medium underline underline-offset-4 hover:text-foreground"
           >
             Reintentar
@@ -216,34 +258,76 @@ export default function PagosPage() {
         </div>
       )}
 
-      {stale && !error ? (
+      {loading ? (
         <LoadingState />
-      ) : board && !stale ? (
+      ) : accountsWithBalances.length === 0 ? (
+        <EmptyState onCreate={openCreateAccount} />
+      ) : (
         <>
-          <MonthSummary summary={board.summary} />
+          <div className="mt-8 space-y-8">
+            {groupedAccounts.map((group) => (
+              <section key={group.type}>
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {ACCOUNT_TYPE_LABELS[group.type]}
+                </h2>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.accounts.map((account) => (
+                    <AccountCard
+                      key={account.id}
+                      account={account}
+                      onAddTransaction={(a) => openCreateTransaction(a.id)}
+                      onEdit={openEditAccount}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
 
-          {board.items.length === 0 ? (
-            <EmptyState onCreate={openCreate} />
-          ) : (
-            <ObligationList
-              items={board.items}
-              pendingId={pendingId}
-              onToggle={(item) => void handleToggle(item)}
-              onEdit={openEdit}
-              onDelete={(item) => void handleDelete(item)}
-            />
+          {selectedAccountId && (
+            <section className="mt-8">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-medium text-foreground">
+                  Transacciones
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAccountId(null)}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Cerrar
+                </button>
+              </div>
+              <div className="mt-3">
+                <TransactionList
+                  transactions={transactions}
+                  pendingId={pendingId}
+                  onEdit={openEditTransaction}
+                  onDelete={(tx) => void handleDeleteTransaction(tx)}
+                />
+              </div>
+            </section>
           )}
         </>
-      ) : null}
+      )}
 
-      <ObligationFormDialog
-        key={`${editing?.id ?? "new"}-${formNonce}`}
-        open={dialogOpen}
-        editing={editing}
-        saving={saving}
-        error={formError}
-        onClose={() => setDialogOpen(false)}
-        onSubmit={(input) => void handleSubmit(input)}
+      <AccountFormDialog
+        open={accountDialogOpen}
+        editing={editingAccount}
+        saving={accountSaving}
+        error={accountFormError}
+        onClose={() => setAccountDialogOpen(false)}
+        onSubmit={(input) => void handleAccountSubmit(input)}
+      />
+
+      <TransactionFormDialog
+        open={txDialogOpen}
+        editing={editingTx}
+        accountId={txAccountId}
+        saving={txSaving}
+        error={txFormError}
+        onClose={() => setTxDialogOpen(false)}
+        onSubmit={(input) => void handleTxSubmit(input)}
       />
 
       <footer className="mt-12 pb-8">
@@ -261,20 +345,12 @@ export default function PagosPage() {
 
 function LoadingState() {
   return (
-    <section aria-busy="true" aria-label="Cargando pagos del mes" className="mt-8">
-      <div className="grid gap-4 sm:grid-cols-3">
+    <section aria-busy="true" aria-label="Cargando cuentas" className="mt-8">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-[92px] animate-pulse rounded-xl border border-border bg-card"
-          />
-        ))}
-      </div>
-      <div className="mt-8 space-y-2">
-        {[0, 1, 2].map((index) => (
-          <div
-            key={index}
-            className="h-[68px] animate-pulse rounded-xl border border-border bg-card"
+            className="h-[140px] animate-pulse rounded-xl border border-border bg-card"
           />
         ))}
       </div>
@@ -286,10 +362,10 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
     <section className="mt-8 rounded-xl border border-border bg-card p-10 text-center">
       <Wallet size={40} className="mx-auto text-muted-foreground" aria-hidden />
-      <h2 className="mt-4 text-lg font-semibold">Sin pagos registrados</h2>
+      <h2 className="mt-4 text-lg font-semibold">Sin cuentas registradas</h2>
       <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-        Registra tus tarjetas de crédito, préstamos y gastos fijos para ver
-        todo lo que vence este mes en un solo lugar.
+        Crea tu primera cuenta para empezar a registrar transacciones y ver tu
+        dinero en claro.
       </p>
       <button
         type="button"
@@ -297,7 +373,7 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
         className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors duration-200 hover:bg-primary-hover"
       >
         <Plus size={16} weight="bold" aria-hidden />
-        Registrar primer pago
+        Crear primera cuenta
       </button>
     </section>
   );

@@ -1,4 +1,3 @@
-from varoclaro.models.obligation import Obligation, ObligationCategory
-from varoclaro.models.payment import Payment
+from varoclaro.models.account import Account, AccountType, Transaction, TransactionType
 
-__all__ = ["Obligation", "ObligationCategory", "Payment"]
+__all__ = ["Account", "AccountType", "Transaction", "TransactionType"]
