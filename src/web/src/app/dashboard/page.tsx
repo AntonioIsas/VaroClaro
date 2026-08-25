@@ -49,12 +49,29 @@ export default function DashboardPage() {
         ))}
       </section>
 
-      <section className="mt-8 rounded-xl border border-border bg-card p-6">
-        <h2 className="text-lg font-semibold">Gráficas y detalle</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Net worth, presupuesto 50/30/20, MSI y estados de cuenta llegarán
-          aquí. Conecta tu primer estado de cuenta para empezar.
-        </p>
+      <section className="mt-8 grid gap-4 sm:grid-cols-2">
+        <article className="rounded-xl border border-border bg-card p-6">
+          <h2 className="text-lg font-semibold">Pagos del mes</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Tarjetas, préstamos y gastos fijos que vencen este mes, con estado
+            de pago y totales.
+          </p>
+          <Link
+            href="/pagos"
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors duration-200 hover:bg-primary-hover"
+          >
+            Ver pagos del mes
+            <ArrowRight size={16} aria-hidden />
+          </Link>
+        </article>
+
+        <article className="rounded-xl border border-border bg-card p-6">
+          <h2 className="text-lg font-semibold">Gráficas y detalle</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Net worth, presupuesto 50/30/20, MSI y estados de cuenta llegarán
+            aquí. Conecta tu primer estado de cuenta para empezar.
+          </p>
+        </article>
       </section>
     </main>
   );
