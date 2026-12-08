@@ -30,3 +30,30 @@ def test_prorate_msi() -> None:
     assert inst.monthly_amount == 1_000.0
     assert inst.remaining_months == 9
     assert inst.remaining_total == 9_000.0
+
+
+def test_prorate_msi_uneven_split_keeps_total() -> None:
+    inst = prorate_msi(
+        purchase_date=date(2026, 1, 15),
+        total=1_000,
+        months=3,
+        current_month=0,
+    )
+    assert inst.monthly_amount == 333.33
+    assert inst.remaining_total == 1_000.0
+
+    last = prorate_msi(
+        purchase_date=date(2026, 1, 15),
+        total=1_000,
+        months=3,
+        current_month=2,
+    )
+    assert last.remaining_total == 333.34
+
+    done = prorate_msi(
+        purchase_date=date(2026, 1, 15),
+        total=1_000,
+        months=3,
+        current_month=3,
+    )
+    assert done.remaining_total == 0.0

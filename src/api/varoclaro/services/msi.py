@@ -16,7 +16,12 @@ class MsiInstallment:
 
     @property
     def remaining_total(self) -> float:
-        return round(self.remaining_months * self.monthly_amount, 2)
+        # monthly_amount is rounded to cents, so the last installment absorbs
+        # the leftover cents and the payments add up to the purchase total.
+        if self.remaining_months == 0:
+            return 0.0
+        paid = self.current_month * self.monthly_amount
+        return round(self.total - paid, 2)
 
 
 def prorate_msi(
